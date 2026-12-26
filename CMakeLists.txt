@@ -12,7 +12,7 @@ set(CMAKE_OBJCOPY arm-none-eabi-objcopy)
 set(CMAKE_OBJDUMP arm-none-eabi-objdump)
 set(SIZE arm-none-eabi-size)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
-include(signalProcessing/CMSIS_5/CMSIS/DSP/gcc.cmake)
+include(signalProcessing/CMSIS-DSP/gcc.cmake)
 # project settings
 project(mcu2 C CXX ASM)
 set(CMAKE_CXX_STANDARD 17)

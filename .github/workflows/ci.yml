@@ -14,9 +14,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Checkout submodules
-        run: git submodule update --init --recursive
-
       - name: Install ARM toolchain
         run: |
           sudo apt-get update
