@@ -23,7 +23,7 @@ clean:
 
 # Build Docker image with ARM toolchain (run once)
 docker-build:
-	docker build -t $(DOCKER_IMAGE) -f Dockerfile .
+	docker build -t $(DOCKER_IMAGE) -f scripts/Dockerfile scripts
 
 # Local build (requires arm-none-eabi-gcc installed)
 local:
