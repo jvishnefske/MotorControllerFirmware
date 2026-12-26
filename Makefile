@@ -12,7 +12,7 @@ all: build
 
 # Build using Docker with ARM toolchain
 build:
-	docker run --rm -v "$(CURDIR):/workspace" -w /workspace $(DOCKER_IMAGE) \
+	docker run --rm --user "$$(id -u):$$(id -g)" -v "$(CURDIR):/workspace" -w /workspace $(DOCKER_IMAGE) \
 		/bin/bash -c "git submodule update --init --recursive && \
 		cmake -B $(BUILD_DIR) -DCMAKE_BUILD_TYPE=Release && \
 		cmake --build $(BUILD_DIR)"
@@ -23,7 +23,7 @@ clean:
 
 # Build Docker image with ARM toolchain (run once)
 docker-build:
-	docker build -t $(DOCKER_IMAGE) -f Dockerfile .
+	docker build -t $(DOCKER_IMAGE) -f scripts/Dockerfile scripts
 
 # Local build (requires arm-none-eabi-gcc installed)
 local:
