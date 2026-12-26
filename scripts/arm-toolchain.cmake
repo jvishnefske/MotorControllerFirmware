@@ -21,7 +21,7 @@ set(CMAKE_ASM_FLAGS ${ARCH_FLAGS})
 set(CMAKE_LDFLAGS_FLAGS ${ARCH_FLAGS})
 
 set(ARM_CPU cortex-m4)
-#include(signalProcessing/CMSIS_5/CMSIS/DSP/gcc.cmake)
+#include(signalProcessing/CMSIS-DSP/gcc.cmake)
 
 #add_link_options(-mcpu=cortex-m4 -mthumb -mthumb-interwork)
 
