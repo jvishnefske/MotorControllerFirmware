@@ -10,12 +10,15 @@ RUN apt-get update && \
     cppcheck clang-tidy python3 gawk chrpath cpio diffstat locales locales-all && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
-# Follow the download redirect over HTTPS only (no downgrade to plain HTTP).
-RUN curl --proto '=https' --tlsv1.2 -fsSL "$ARM_URL" -o gcc-arm-none-eabi.tar.xz && \
-    mkdir gcc-arm-none-eabi && tar xJf gcc-arm-none-eabi.tar.xz -C gcc-arm-none-eabi --strip-components 1 && \
-    rm gcc-arm-none-eabi.tar.xz
+ADD $ARM_URL /tmp/gcc-arm-none-eabi.tar.xz
+RUN mkdir /gcc-arm-none-eabi && \
+    tar xJf /tmp/gcc-arm-none-eabi.tar.xz -C /gcc-arm-none-eabi --strip-components 1 && \
+    rm /tmp/gcc-arm-none-eabi.tar.xz
 # cmake and ninja come from hash-locked wheels; no sdist setup scripts run.
 COPY requirements-docker.txt /tmp/requirements-docker.txt
 RUN python3 -m pip install --no-cache-dir --only-binary ':all:' --require-hashes -r /tmp/requirements-docker.txt && \
     rm /tmp/requirements-docker.txt
 ENV PATH="/gcc-arm-none-eabi/bin:${PATH}:/gcc-arm-none-eabi/arm-none-eabi/bin/"
+# Builds run unprivileged; the Makefile also maps the caller's uid and gid.
+RUN useradd --create-home --shell /bin/bash builder
+USER builder
