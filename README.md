@@ -38,3 +38,13 @@ startup/        - ARM Cortex-M4 startup assembly
 ```bash
 JLinkGDBServer -if swd -device STM32F407ZE -nogui -select ip=10.1.0.186
 ```
+
+## Host tests
+
+`tests/` builds `signalProcessing/src/cppmain.cpp` (PWM, Clarke/Park, angle tracking, LED pattern, LCD and ADC drivers) and the in-tree CMSIS-DSP copy on the host, against a recording fake of the HAL calls they make, and runs `cppmain()` over the test signal:
+
+```sh
+cmake -S tests -B build-tests && cmake --build build-tests && ctest --test-dir build-tests
+```
+
+CI (`.github/workflows/ci.yml`) runs them with gcc `--coverage` and sends the gcovr report to SonarCloud.

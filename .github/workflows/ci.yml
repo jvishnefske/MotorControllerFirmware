@@ -1,7 +1,14 @@
 ---
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+    # ready_for_review re-runs the checks, including the SonarCloud scan, when a draft is marked ready.
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
 
 env:
   BUILD_TYPE: Release
@@ -39,3 +46,70 @@ jobs:
             build/mcu2.hex
             build/mcu2.bin
             build/mcu2.map
+
+  test:
+    # Host-side tests of signalProcessing/ (cppmain.cpp) and the in-tree
+    # CMSIS-DSP copy against a fake HAL (tests/), built with gcc --coverage.
+    name: unit tests and coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install gcovr
+        # Wheels only: no package setup script runs.
+        run: |
+          python -m pip install --only-binary :all: gcovr==8.9
+      - name: Build
+        run: |
+          cmake -S tests -B build-tests -DCOVERAGE=ON
+          cmake --build build-tests
+      - name: Test
+        run: ctest --test-dir build-tests --output-on-failure
+      - name: Coverage report
+        run: >
+          gcovr --root . --object-directory build-tests --exclude 'tests/'
+          --merge-lines --exclude-throw-branches --exclude-unreachable-branches
+          --sonarqube coverage.xml --print-summary
+      - name: Upload coverage report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage
+          path: coverage.xml
+          if-no-files-found: error
+
+  sonar:
+    # CI analysis, so SonarCloud gets the coverage report (automatic analysis can't
+    # import one). Needs the SONAR_TOKEN secret and automatic analysis turned off.
+    # Runs for pull requests and the default branch (push runs on other
+    # branches would only repeat the pull request's analysis).
+    name: sonarcloud
+    needs: test
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # full history for blame and new-code detection
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: coverage
+      - name: Check for the SonarCloud token
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          if [ -z "$SONAR_TOKEN" ]; then
+            echo "::error::SONAR_TOKEN secret is not set; SonarCloud can't receive this analysis."
+            exit 1
+          fi
+      - name: SonarCloud scan
+        uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

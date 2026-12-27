@@ -303,8 +303,8 @@ public:
     // phase square root of 3 is 1.732050807568877
     constexpr auto kSqr3Over2 = 1.732050807568877 / 2;
     const auto a = alpha;
-    const auto b = -1 / 2 * alpha + kSqr3Over2 * beta;
-    const auto c = -1 / 2 * alpha - kSqr3Over2 * beta;
+    const auto b = -1.0F / 2 * alpha + kSqr3Over2 * beta;
+    const auto c = -1.0F / 2 * alpha - kSqr3Over2 * beta;
     setabc(a, b, c);
   }
   // three phase version is called by polar rotor referenced version
@@ -404,7 +404,7 @@ private:
   // buffer to store adc values
   std::array<uint32_t, 8> m_adc_buffer;
   std::function<void(uint32_t)> m_callback;
-  static uint32_t m_count;
+  static inline uint32_t m_count = 0;
 
 public:
   //    AdcDriver(ADC_HandleTypeDef hAdc) : m_hadc
