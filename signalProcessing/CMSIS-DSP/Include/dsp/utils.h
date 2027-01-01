@@ -63,12 +63,17 @@ extern "C"
        reciprocals of positive values only (the upstream copy returned a
        positive, saturated value for every negative input). -INT32_MIN
        does not fit, so it is taken as -INT32_MAX, one LSB away. */
-    const q31_t mag = (in >= 0) ? in : ((in == INT32_MIN) ? INT32_MAX : -in);
+    q31_t mag = in;
+    if (in < 0)
+    {
+      mag = (in == INT32_MIN) ? INT32_MAX : -in;
+    }
 
     signBits = ((uint32_t) (__CLZ((uint32_t) mag) - 1));
 
     /* Convert input sample to 1.31 format */
-    const q31_t norm = (q31_t) ((uint32_t) mag << signBits);
+    /* mag >= 0 and signBits = CLZ(mag) - 1, so this cannot overflow */
+    const q31_t norm = mag << signBits;
 
     /* calculation of index for initial approximated Val */
     index = (uint32_t)(norm >> 24);
@@ -110,12 +115,18 @@ extern "C"
 
     /* As in arm_recip_q31: work on the magnitude, then restore the sign.
        -INT16_MIN does not fit, so it is taken as -INT16_MAX. */
-    const q15_t mag = (in >= 0) ? in : ((in == INT16_MIN) ? INT16_MAX : (q15_t) -in);
+    q15_t mag = in;
+    if (in < 0)
+    {
+      mag = (in == INT16_MIN) ? INT16_MAX : (q15_t) -in;
+    }
 
     signBits = ((uint32_t)(__CLZ((uint32_t) mag) - 17));
 
     /* Convert input sample to 1.15 format */
-    const q15_t norm = (q15_t) ((uint32_t) mag << signBits);
+    /* mag >= 0 and signBits = CLZ(mag) - 17, so this fits in 16 bits */
+    q15_t norm;
+    norm = (q15_t) (mag << signBits);
 
     /* calculation of index for initial approximated Val */
     index = (uint32_t)(norm >>  8);
