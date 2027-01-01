@@ -129,6 +129,16 @@ void test_clipping(Checker &expect) {
     expect(mult32x64(int64_t{1} << 32, 3) == 3, "mult32x64 keeps the product's high part");
 }
 
+// arm_recip_q31/q15 are always_inline: each call site gets its own copy, and
+// gcov counts that copy's branches separately. Calling them from one place
+// lets every input below exercise the same copy.
+__attribute__((noinline)) uint32_t recip_q31(q31_t in, q31_t *dst, const q31_t *table) {
+    return arm_recip_q31(in, dst, table);
+}
+__attribute__((noinline)) uint32_t recip_q15(q15_t in, q15_t *dst, const q15_t *table) {
+    return arm_recip_q15(in, dst, table);
+}
+
 void test_division_helpers(Checker &expect) {
     int32_t normalized = 0;
     int32_t norm = 0;
@@ -156,20 +166,41 @@ void test_division_helpers(Checker &expect) {
         table_q15[i] = static_cast<q15_t>(std::fmin(std::ldexp(1.0 / x / 2.0, 15), 32767.0));
     }
     q31_t r31 = 0;
-    const uint32_t shift31 = arm_recip_q31(0x40000000, &r31, table_q31.data()); // 0.5
+    const uint32_t shift31 = recip_q31(0x40000000, &r31, table_q31.data()); // 0.5
     const double recip31 = std::ldexp(static_cast<double>(r31), static_cast<int>(shift31) - 31);
     expect(std::fabs(recip31 - 2.0) < 1e-3, "arm_recip_q31 of 0.5 is 2");
     // (The library calls these with positive values, such as an energy.)
-    const uint32_t shift31b = arm_recip_q31(0x0c000000, &r31, table_q31.data()); // 0.09375
+    const uint32_t shift31b = recip_q31(0x0c000000, &r31, table_q31.data()); // 0.09375
     expect(std::fabs(std::ldexp(static_cast<double>(r31), static_cast<int>(shift31b) - 31) - 1.0 / 0.09375) < 1e-2,
            "arm_recip_q31 of 0.09375 is 10.67");
     q15_t r15 = 0;
-    const uint32_t shift15 = arm_recip_q15(0x4000, &r15, table_q15.data()); // 0.5
+    const uint32_t shift15 = recip_q15(0x4000, &r15, table_q15.data()); // 0.5
     expect(std::fabs(std::ldexp(static_cast<double>(r15), static_cast<int>(shift15) - 15) - 2.0) < 1e-2,
            "arm_recip_q15 of 0.5 is 2");
-    const uint32_t shift15b = arm_recip_q15(0x0c00, &r15, table_q15.data()); // 0.09375
+    const uint32_t shift15b = recip_q15(0x0c00, &r15, table_q15.data()); // 0.09375
     expect(std::fabs(std::ldexp(static_cast<double>(r15), static_cast<int>(shift15b) - 15) - 1.0 / 0.09375) < 0.1,
            "arm_recip_q15 of 0.09375 is 10.67");
+
+    // Negative inputs get negative reciprocals of the same size (the upstream
+    // copy returned a positive, saturated value for these).
+    const uint32_t shift31n = recip_q31(-0x0c000000, &r31, table_q31.data()); // -0.09375
+    expect(std::fabs(std::ldexp(static_cast<double>(r31), static_cast<int>(shift31n) - 31) + 1.0 / 0.09375) < 1e-2,
+           "arm_recip_q31 of -0.09375 is -10.67");
+    const uint32_t shift31m = recip_q31(std::numeric_limits<q31_t>::min(), &r31, table_q31.data()); // -1.0
+    expect(std::fabs(std::ldexp(static_cast<double>(r31), static_cast<int>(shift31m) - 31) + 1.0) < 1e-3,
+           "arm_recip_q31 of -1.0 is -1");
+    const uint32_t shift15n = recip_q15(-0x0c00, &r15, table_q15.data()); // -0.09375
+    expect(std::fabs(std::ldexp(static_cast<double>(r15), static_cast<int>(shift15n) - 15) + 1.0 / 0.09375) < 0.1,
+           "arm_recip_q15 of -0.09375 is -10.67");
+    const uint32_t shift15m = recip_q15(std::numeric_limits<q15_t>::min(), &r15, table_q15.data()); // -1.0
+    expect(std::fabs(std::ldexp(static_cast<double>(r15), static_cast<int>(shift15m) - 15) + 1.0) < 1e-3,
+           "arm_recip_q15 of -1.0 is -1");
+
+    // The reciprocal of zero saturates to the largest positive value.
+    const uint32_t shift31z = recip_q31(0, &r31, table_q31.data());
+    expect(r31 == std::numeric_limits<q31_t>::max() && shift31z == 32U, "arm_recip_q31 of zero saturates");
+    const uint32_t shift15z = recip_q15(0, &r15, table_q15.data());
+    expect(r15 == std::numeric_limits<q15_t>::max() && shift15z == 16U, "arm_recip_q15 of zero saturates");
 }
 
 void test_memory_access(Checker &expect) {

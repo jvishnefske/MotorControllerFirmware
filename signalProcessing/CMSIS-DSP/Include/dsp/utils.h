@@ -58,20 +58,25 @@ extern "C"
     uint32_t index, i;
     uint32_t signBits;
 
-    if (in > 0)
+    /* Work on the magnitude and give the result the sign of in:
+       shifting a negative value left is undefined, and the table holds
+       reciprocals of positive values only (the upstream copy returned a
+       positive, saturated value for every negative input). -INT32_MIN
+       does not fit, so it is taken as -INT32_MAX, one LSB away. */
+    q31_t mag = in;
+    if (in < 0)
     {
-      signBits = ((uint32_t) (__CLZ( in) - 1));
+      mag = (in == INT32_MIN) ? INT32_MAX : -in;
     }
-    else
-    {
-      signBits = ((uint32_t) (__CLZ(-in) - 1));
-    }
+
+    signBits = ((uint32_t) (__CLZ((uint32_t) mag) - 1));
 
     /* Convert input sample to 1.31 format */
-    in = (in << signBits);
+    /* mag >= 0 and signBits = CLZ(mag) - 1, so this cannot overflow */
+    const q31_t norm = mag << signBits;
 
     /* calculation of index for initial approximated Val */
-    index = (uint32_t)(in >> 24);
+    index = (uint32_t)(norm >> 24);
     index = (index & INDEX_MASK);
 
     /* 1.31 with exp 1 */
@@ -81,15 +86,14 @@ extern "C"
     /* running approximation for two iterations */
     for (i = 0U; i < 2U; i++)
     {
-      tempVal = (uint32_t) (((q63_t) in * out) >> 31);
+      tempVal = (uint32_t) (((q63_t) norm * out) >> 31);
       tempVal = 0x7FFFFFFFu - tempVal;
       /*      1.31 with exp 1 */
-      /* out = (q31_t) (((q63_t) out * tempVal) >> 30); */
       out = clip_q63_to_q31(((q63_t) out * tempVal) >> 30);
     }
 
     /* write output */
-    *dst = out;
+    *dst = (in < 0) ? -out : out;
 
     /* return num of signbits of out = 1/in value */
     return (signBits + 1U);
@@ -109,20 +113,23 @@ extern "C"
     uint32_t index = 0, i = 0;
     uint32_t signBits = 0;
 
-    if (in > 0)
+    /* As in arm_recip_q31: work on the magnitude, then restore the sign.
+       -INT16_MIN does not fit, so it is taken as -INT16_MAX. */
+    q15_t mag = in;
+    if (in < 0)
     {
-      signBits = ((uint32_t)(__CLZ( in) - 17));
+      mag = (in == INT16_MIN) ? INT16_MAX : (q15_t) -in;
     }
-    else
-    {
-      signBits = ((uint32_t)(__CLZ(-in) - 17));
-    }
+
+    signBits = ((uint32_t)(__CLZ((uint32_t) mag) - 17));
 
     /* Convert input sample to 1.15 format */
-    in = (in << signBits);
+    /* mag >= 0 and signBits = CLZ(mag) - 17, so this fits in 16 bits */
+    q15_t norm;
+    norm = (q15_t) (mag << signBits);
 
     /* calculation of index for initial approximated Val */
-    index = (uint32_t)(in >>  8);
+    index = (uint32_t)(norm >>  8);
     index = (index & INDEX_MASK);
 
     /*      1.15 with exp 1  */
@@ -132,15 +139,15 @@ extern "C"
     /* running approximation for two iterations */
     for (i = 0U; i < 2U; i++)
     {
-      tempVal = (uint32_t) (((q31_t) in * out) >> 15);
+      tempVal = (uint32_t) (((q31_t) norm * out) >> 15);
       tempVal = 0x7FFFu - tempVal;
-      /*      1.15 with exp 1 */
-      out = (q15_t) (((q31_t) out * tempVal) >> 14);
-      /* out = clip_q31_to_q15(((q31_t) out * tempVal) >> 14); */
+      /*      1.15 with exp 1; saturate, as the q31 version does (without it
+         the reciprocal of zero wrapped round to a negative value) */
+      out = clip_q31_to_q15(((q31_t) out * (q31_t) tempVal) >> 14);
     }
 
     /* write output */
-    *dst = out;
+    *dst = (in < 0) ? (q15_t) -out : out;
 
     /* return num of signbits of out = 1/in value */
     return (signBits + 1);
