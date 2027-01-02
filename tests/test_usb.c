@@ -33,6 +33,8 @@ static void check(int ok, const char *what) {
 USBD_HandleTypeDef hUsbDeviceHS; /* usb_device.c's, which needs the HAL */
 
 static struct {
+    USBD_HandleTypeDef *last_dev; /* the device of the last call */
+    uint8_t *last_buf;            /* the buffer of the last transfer */
     uint8_t last_stall;
     int stalls;
     int transmits;
@@ -42,77 +44,77 @@ static struct {
 } ll;
 
 USBD_StatusTypeDef USBD_LL_Init(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    ll.last_dev = pdev;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_DeInit(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    ll.last_dev = pdev;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_Start(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    ll.last_dev = pdev;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_Stop(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    ll.last_dev = pdev;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_OpenEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr, uint8_t ep_type, uint16_t ep_mps) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     (void)ep_type;
     (void)ep_mps;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_CloseEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_FlushEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_StallEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     ll.last_stall = ep_addr;
     ll.stalls++;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_ClearStallEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     return USBD_OK;
 }
 uint8_t USBD_LL_IsStallEP(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     return 0U;
 }
 USBD_StatusTypeDef USBD_LL_SetUSBAddress(USBD_HandleTypeDef *pdev, uint8_t dev_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)dev_addr;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_Transmit(USBD_HandleTypeDef *pdev, uint8_t ep_addr, uint8_t *pbuf, uint32_t size) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
-    (void)pbuf;
+    ll.last_buf = pbuf;
     ll.transmits++;
     ll.last_transmit_size = size;
     return USBD_OK;
 }
 USBD_StatusTypeDef USBD_LL_PrepareReceive(USBD_HandleTypeDef *pdev, uint8_t ep_addr, uint8_t *pbuf, uint32_t size) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
-    (void)pbuf;
+    ll.last_buf = pbuf;
     (void)size;
     ll.receives++;
     return USBD_OK;
 }
 uint32_t USBD_LL_GetRxDataSize(USBD_HandleTypeDef *pdev, uint8_t ep_addr) {
-    (void)pdev;
+    ll.last_dev = pdev;
     (void)ep_addr;
     return 0U;
 }
@@ -128,6 +130,7 @@ void USBD_static_free(void *p) { (void)p; }
 /* ---- a class that records which of its callbacks run ---- */
 
 static struct {
+    USBD_HandleTypeDef *last_dev; /* the device the last callback was for */
     int ep0_rx_ready;
     int ep0_tx_sent;
     int data_in;
@@ -139,46 +142,46 @@ static struct {
 } calls;
 
 static uint8_t class_deinit(USBD_HandleTypeDef *pdev, uint8_t cfgidx) {
-    (void)pdev;
+    calls.last_dev = pdev;
     (void)cfgidx;
     calls.deinit++;
     return USBD_OK;
 }
 static uint8_t class_ep0_tx_sent(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    calls.last_dev = pdev;
     calls.ep0_tx_sent++;
     return USBD_OK;
 }
 static uint8_t class_ep0_rx_ready(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    calls.last_dev = pdev;
     calls.ep0_rx_ready++;
     return USBD_OK;
 }
 static uint8_t class_data_in(USBD_HandleTypeDef *pdev, uint8_t epnum) {
-    (void)pdev;
+    calls.last_dev = pdev;
     (void)epnum;
     calls.data_in++;
     return USBD_OK;
 }
 static uint8_t class_data_out(USBD_HandleTypeDef *pdev, uint8_t epnum) {
-    (void)pdev;
+    calls.last_dev = pdev;
     (void)epnum;
     calls.data_out++;
     return USBD_OK;
 }
 static uint8_t class_sof(USBD_HandleTypeDef *pdev) {
-    (void)pdev;
+    calls.last_dev = pdev;
     calls.sof++;
     return USBD_OK;
 }
 static uint8_t class_iso_in(USBD_HandleTypeDef *pdev, uint8_t epnum) {
-    (void)pdev;
+    calls.last_dev = pdev;
     (void)epnum;
     calls.iso_in++;
     return USBD_OK;
 }
 static uint8_t class_iso_out(USBD_HandleTypeDef *pdev, uint8_t epnum) {
-    (void)pdev;
+    calls.last_dev = pdev;
     (void)epnum;
     calls.iso_out++;
     return USBD_OK;
@@ -237,6 +240,7 @@ static void test_core_callbacks(void) {
         check(USBD_LL_DataInStage(&dev, 1U, data) == USBD_OK && calls.data_in == n, "DataIn");
 
         check(USBD_LL_SOF(&dev) == USBD_OK && calls.sof == n, "SOF");
+        check(n == 0 || calls.last_dev == &dev, "callbacks get the device");
         check(USBD_LL_IsoINIncomplete(&dev, 1U) == USBD_OK && calls.iso_in == n, "IsoINIncomplete");
         check(USBD_LL_IsoOUTIncomplete(&dev, 1U) == USBD_OK && calls.iso_out == n, "IsoOUTIncomplete");
     }
@@ -388,6 +392,7 @@ static void test_cdc_transfers(void) {
     memset(&ll, 0, sizeof(ll));
     check(CDC_Transmit_HS(text, sizeof text) == USBD_OK && ll.transmits == 1 && ll.last_transmit_size == 5U,
           "a transmit goes out on the IN endpoint");
+    check(ll.last_dev == &hUsbDeviceHS && ll.last_buf == text, "from the device's CDC buffer");
     check(CDC_Transmit_HS(text, sizeof text) == USBD_BUSY && ll.transmits == 1, "busy while one is in flight");
 
     cdc.RxLength = 4U;
