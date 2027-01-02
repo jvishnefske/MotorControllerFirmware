@@ -882,7 +882,7 @@ void USBD_CtlError(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req)
 void USBD_GetString(uint8_t *desc, uint8_t *unicode, uint16_t *len)
 {
   uint8_t idx = 0U;
-  uint8_t *pdesc;
+  const uint8_t *pdesc;
 
   if (desc == NULL)
   {
