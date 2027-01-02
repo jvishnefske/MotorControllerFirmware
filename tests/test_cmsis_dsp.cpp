@@ -2,6 +2,7 @@
 // host the way upstream builds it for its Python wrapper (__GNUC_PYTHON__:
 // plain-C intrinsics from dsp/none.h). Each function is checked against
 // the arithmetic its documentation gives.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -24,7 +25,7 @@ int32_t lane8(uint32_t x, int n) { return static_cast<int8_t>((x >> (8 * n)) & 0
 int32_t sat(int64_t v, int bits) {
     const int64_t max = (int64_t{1} << (bits - 1)) - 1;
     const int64_t min = -max - 1;
-    return static_cast<int32_t>(v > max ? max : (v < min ? min : v));
+    return static_cast<int32_t>(std::clamp(v, min, max));
 }
 uint32_t pack16(int32_t hi, int32_t lo) {
     return (static_cast<uint32_t>(hi) << 16) | (static_cast<uint32_t>(lo) & 0xffffU);

@@ -49,7 +49,7 @@ void test_led_pattern() {
     bool ok = true;
     for (int i = 0; i < 300; i++) {
         pattern();
-        const uint32_t bsrr = fake_gpio_e.BSRR;
+        const uint32_t bsrr = GPIOE->BSRR;
         const uint32_t set = bsrr & 0xffU;
         const uint32_t reset = (bsrr >> 16) & 0xffU;
         // One Gray-code bit changes per step: one LED of eight is off.
@@ -67,17 +67,17 @@ void test_pwm_setup() {
     fake_hal_reset();
     Pwm timer;
     ThreePhasePwm pwm(timer.handle);
-    expect()(fake_hal.pwm_deinits == 1 && fake_hal.pwm_inits == 1 && fake_hal.base_inits == 1, "the timer is set up");
-    expect()(fake_hal.last_timer.Init.Period == period &&
-                 fake_hal.last_timer.Init.CounterMode == TIM_COUNTERMODE_CENTERALIGNED1 &&
-                 fake_hal.last_timer.Init.Prescaler == 0,
+    expect()(fake_hal_state()->pwm_deinits == 1 && fake_hal_state()->pwm_inits == 1 && fake_hal_state()->base_inits == 1, "the timer is set up");
+    expect()(fake_hal_state()->last_timer.Init.Period == period &&
+                 fake_hal_state()->last_timer.Init.CounterMode == TIM_COUNTERMODE_CENTERALIGNED1 &&
+                 fake_hal_state()->last_timer.Init.Prescaler == 0,
              "centre-aligned at 40 kHz");
-    bool channels = fake_hal.channel_configs == 4 && fake_hal.started_channels == 0xfU;
+    bool channels = fake_hal_state()->channel_configs == 4 && fake_hal_state()->started_channels == 0xfU;
     for (int ch = 0; ch < 3; ch++) {
-        channels = channels && fake_hal.channel_config[ch].OCMode == TIM_OCMODE_PWM1 &&
-                   fake_hal.channel_config[ch].Pulse == period / 2;
+        channels = channels && fake_hal_state()->channel_config[ch].OCMode == TIM_OCMODE_PWM1 &&
+                   fake_hal_state()->channel_config[ch].Pulse == period / 2;
     }
-    expect()(channels && fake_hal.channel_config[3].Pulse == 0, "three phases at 50%, channel 4 (enable) off");
+    expect()(channels && fake_hal_state()->channel_config[3].Pulse == 0, "three phases at 50%, channel 4 (enable) off");
     (void)pwm;
 }
 
@@ -129,21 +129,23 @@ void test_peripheral_drivers() {
     fake_hal_reset();
     SPI_HandleTypeDef spi{};
     NokiaLcd lcd(spi);
-    expect()(fake_hal.spi_inits == 1, "the LCD sets up its SPI port");
+    expect()(fake_hal_state()->spi_inits == 1, "the LCD sets up its SPI port");
     lcd.send_bitmap48_64({});
-    expect()(fake_hal.spi_transmits == 1 && fake_hal.spi_bytes == 504, "a 48x84 bitmap is 504 bytes in one transfer");
-    expect()((fake_hal.gpio_g_state & GPIO_PIN_1) != 0, "reset is released");
-    expect()((fake_hal.gpio_f_state & GPIO_PIN_14) != 0 && (fake_hal.gpio_f_state & GPIO_PIN_13) != 0,
+    expect()(fake_hal_state()->spi_transmits == 1 && fake_hal_state()->spi_bytes == 504, "a 48x84 bitmap is 504 bytes in one transfer");
+    expect()((fake_hal_state()->gpio_g_state & GPIO_PIN_1) != 0, "reset is released");
+    expect()((fake_hal_state()->gpio_f_state & GPIO_PIN_14) != 0 && (fake_hal_state()->gpio_f_state & GPIO_PIN_13) != 0,
              "chip select ends high, data mode set");
 
     ADC_HandleTypeDef adc{};
     ADCDriver driver(adc);
-    expect()(fake_hal.adc_dma_starts == 1 && fake_hal.adc_dma_length == 8 && fake_hal.adc_it_starts == 1,
+    expect()(fake_hal_state()->adc_dma_starts == 1 && fake_hal_state()->adc_dma_length == 8 && fake_hal_state()->adc_it_starts == 1,
              "the ADC driver starts 8-channel DMA conversions");
     expect()(driver.isReady(), "and is ready");
     (void)driver.get_adc_value(3); // whatever the DMA has written
     expect()(!driver.isReady(), "reading a value clears ready");
-    driver.set_callback([](uint32_t) {});
+    driver.set_callback([](uint32_t) {
+        // The conversion below only has to reach a callback; what it does is not under test.
+    });
     AdcDriver::conversion_complete(&adc);
     push_message(kTick);
 }
@@ -162,19 +164,28 @@ void test_static_buffer() {
 }
 
 // ---- cppmain() ----
-std::array<TIM_TypeDef, 4> timer_registers{};
-std::array<TIM_HandleTypeDef, 4> timers{};
+/** The four PWM timers cppmain() drives, and their registers. */
+struct Timers {
+    std::array<TIM_TypeDef, 4> registers{};
+    std::array<TIM_HandleTypeDef, 4> handles{};
+};
+
+Timers &timers() {
+    static Timers all;
+    return all;
+}
 
 [[noreturn]] void after_one_pass() {
-    expect()(fake_hal.pwm_inits == 4, "cppmain sets up four PWM timers");
-    expect()(fake_hal.spi_transmits == 1, "and clears the LCD");
-    expect()(timer_registers[3].CCR4 == 0xffffU && timer_registers[0].CCR4 == 0, "only the fourth output is enabled");
+    expect()(fake_hal_state()->pwm_inits == 4, "cppmain sets up four PWM timers");
+    expect()(fake_hal_state()->spi_transmits == 1, "and clears the LCD");
+    const auto &registers = timers().registers;
+    expect()(registers[3].CCR4 == 0xffffU && registers[0].CCR4 == 0, "only the fourth output is enabled");
     bool in_range = true;
-    for (const auto &r : timer_registers) {
+    for (const auto &r : registers) {
         in_range = in_range && r.CCR1 <= period && r.CCR2 <= period && r.CCR3 <= period;
     }
     expect()(in_range, "every duty stays within the period over the test signal");
-    expect()((fake_gpio_e.BSRR & 0xffU) != 0, "the LED pattern runs");
+    expect()((GPIOE->BSRR & 0xffU) != 0, "the LED pattern runs");
     if (expect().failures() != 0) {
         std::cerr << expect().failures() << " expectation(s) failed\n";
         std::exit(EXIT_FAILURE);
@@ -185,21 +196,22 @@ std::array<TIM_HandleTypeDef, 4> timers{};
 
 [[noreturn]] void run_cppmain() {
     fake_hal_reset();
-    for (std::size_t i = 0; i < timers.size(); i++) {
-        timers[i].Instance = &timer_registers[i];
+    auto &[registers, handles] = timers();
+    for (std::size_t i = 0; i < handles.size(); i++) {
+        handles[i].Instance = &registers[i];
     }
     IWDG_HandleTypeDef watchdog{};
     SPI_HandleTypeDef lcd_spi{};
     p_HW hw{};
     hw.iwdg = &watchdog;
     hw.spi3 = &lcd_spi;
-    hw.tim1 = &timers[0];
-    hw.tim2 = &timers[1];
-    hw.tim3 = &timers[2];
-    hw.tim4 = &timers[3];
+    hw.tim1 = &handles[0];
+    hw.tim2 = &handles[1];
+    hw.tim3 = &handles[2];
+    hw.tim4 = &handles[3];
     // One refresh per sample step: 300 samples, 3 steps each, plus a few.
-    fake_hal.refresh_limit = 300 * 3 + 5;
-    fake_hal.at_refresh_limit = &after_one_pass;
+    fake_hal_state()->refresh_limit = 300 * 3 + 5;
+    fake_hal_state()->at_refresh_limit = &after_one_pass;
     cppmain(hw);
 }
 

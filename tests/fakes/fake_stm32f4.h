@@ -1,7 +1,7 @@
 /*
  * Host stand-in for the parts of the STM32F4 HAL and CMSIS device header
  * that signalProcessing/src/cppmain.cpp uses. Registers are plain structs
- * and HAL calls are recorded in fake_hal (fake_hal.cpp). Only what
+ * and HAL calls are recorded in fake_hal_state() (fake_hal.cpp). Only what
  * cppmain.cpp needs; the firmware build uses the real HAL in Drivers/.
  */
 #ifndef FAKE_STM32F4_H
@@ -20,15 +20,19 @@ typedef struct {
     volatile uint32_t BSRR;
 } GPIO_TypeDef;
 typedef struct {
-    volatile uint32_t CCR1, CCR2, CCR3, CCR4;
+    volatile uint32_t CCR1;
+    volatile uint32_t CCR2;
+    volatile uint32_t CCR3;
+    volatile uint32_t CCR4;
 } TIM_TypeDef;
 
-extern GPIO_TypeDef fake_gpio_e;
-extern GPIO_TypeDef fake_gpio_f;
-extern GPIO_TypeDef fake_gpio_g;
-#define GPIOE (&fake_gpio_e)
-#define GPIOF (&fake_gpio_f)
-#define GPIOG (&fake_gpio_g)
+/* The fake GPIO ports' registers (fake_hal.cpp). */
+GPIO_TypeDef *fake_gpio_e(void);
+GPIO_TypeDef *fake_gpio_f(void);
+GPIO_TypeDef *fake_gpio_g(void);
+#define GPIOE (fake_gpio_e())
+#define GPIOF (fake_gpio_f())
+#define GPIOG (fake_gpio_g())
 
 #define GPIO_PIN_1 0x0002U
 #define GPIO_PIN_13 0x2000U
@@ -48,14 +52,25 @@ typedef enum { GPIO_PIN_RESET = 0, GPIO_PIN_SET } GPIO_PinState;
 #define TIM_OCNIDLESTATE_RESET 0x00000000U
 
 typedef struct {
-    uint32_t Prescaler, CounterMode, Period, ClockDivision, RepetitionCounter, AutoReloadPreload;
+    uint32_t Prescaler;
+    uint32_t CounterMode;
+    uint32_t Period;
+    uint32_t ClockDivision;
+    uint32_t RepetitionCounter;
+    uint32_t AutoReloadPreload;
 } TIM_Base_InitTypeDef;
 typedef struct {
     TIM_TypeDef *Instance;
     TIM_Base_InitTypeDef Init;
 } TIM_HandleTypeDef;
 typedef struct {
-    uint32_t OCMode, Pulse, OCPolarity, OCNPolarity, OCFastMode, OCIdleState, OCNIdleState;
+    uint32_t OCMode;
+    uint32_t Pulse;
+    uint32_t OCPolarity;
+    uint32_t OCNPolarity;
+    uint32_t OCFastMode;
+    uint32_t OCIdleState;
+    uint32_t OCNIdleState;
 } TIM_OC_InitTypeDef;
 typedef struct {
     uint32_t unused;
@@ -84,13 +99,14 @@ typedef struct {
                                     : ((handle)->Instance->CCR4 = (compare)))
 
 HAL_StatusTypeDef HAL_TIM_PWM_DeInit(TIM_HandleTypeDef *htim);
-HAL_StatusTypeDef HAL_TIM_PWM_Init(TIM_HandleTypeDef *htim);
+HAL_StatusTypeDef HAL_TIM_PWM_Init(const TIM_HandleTypeDef *htim);
 HAL_StatusTypeDef HAL_TIM_Base_Init(TIM_HandleTypeDef *htim);
-HAL_StatusTypeDef HAL_TIM_PWM_ConfigChannel(TIM_HandleTypeDef *htim, TIM_OC_InitTypeDef *config, uint32_t channel);
+HAL_StatusTypeDef HAL_TIM_PWM_ConfigChannel(TIM_HandleTypeDef *htim, const TIM_OC_InitTypeDef *config,
+                                            uint32_t channel);
 HAL_StatusTypeDef HAL_TIM_PWM_Start(TIM_HandleTypeDef *htim, uint32_t channel);
 HAL_StatusTypeDef HAL_ADC_Start_DMA(ADC_HandleTypeDef *hadc, uint32_t *data, uint32_t length);
 HAL_StatusTypeDef HAL_ADC_Start_IT(ADC_HandleTypeDef *hadc);
-void HAL_GPIO_WritePin(GPIO_TypeDef *port, uint16_t pin, GPIO_PinState state);
+void HAL_GPIO_WritePin(const GPIO_TypeDef *port, uint16_t pin, GPIO_PinState pin_state);
 HAL_StatusTypeDef HAL_SPI_Init(SPI_HandleTypeDef *hspi);
 HAL_StatusTypeDef HAL_SPI_Transmit(SPI_HandleTypeDef *hspi, uint8_t *data, uint16_t size, uint32_t timeout);
 HAL_StatusTypeDef HAL_IWDG_Refresh(IWDG_HandleTypeDef *hiwdg);
@@ -120,7 +136,8 @@ typedef struct {
     void (*at_refresh_limit)(void);
 } fake_hal_t;
 
-extern fake_hal_t fake_hal;
+/* What the fake has recorded since fake_hal_reset(). */
+fake_hal_t *fake_hal_state(void);
 void fake_hal_reset(void);
 
 #ifdef __cplusplus
