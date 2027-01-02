@@ -194,7 +194,7 @@ int main(void)
 #endif
     /* USER CODE END 2 */
 
-    cppmain(hardware);
+    cppmain(&hardware);
     /* Infinite loop */
     /* USER CODE BEGIN WHILE */
     uint8_t ledCounter = 10u;
@@ -1303,6 +1303,8 @@ void Error_Handler(void)
   */
 void assert_failed(uint8_t* file, uint32_t line)
 {
+    (void)file;
+    (void)line;
     /* USER CODE BEGIN 6 */
     /* User can add his own implementation to report the file name and line number,
      ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */

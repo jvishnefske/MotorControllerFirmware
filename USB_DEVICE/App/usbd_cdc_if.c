@@ -21,6 +21,8 @@
 /* Includes ------------------------------------------------------------------*/
 #include "usbd_cdc_if.h"
 
+#include <string.h>
+
 /* USER CODE BEGIN INCLUDE */
 
 /* USER CODE END INCLUDE */
@@ -125,7 +127,11 @@ extern USBD_HandleTypeDef hUsbDeviceHS;
 static int8_t CDC_Init_HS(void);
 static int8_t CDC_DeInit_HS(void);
 static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length);
-static int8_t CDC_Receive_HS(uint8_t* pbuf, uint32_t *Len);
+
+/* The line coding the host last set (see CDC_Control_HS), given back when it
+   asks: 115200 baud, 1 stop bit, no parity, 8 data bits until it sets one. */
+static uint8_t line_coding[7] = {0x00U, 0xC2U, 0x01U, 0x00U, 0x00U, 0x00U, 0x08U};
+static int8_t CDC_Receive_HS(uint8_t* pbuf, const uint32_t *Len);
 static int8_t CDC_TransmitCplt_HS(uint8_t *pbuf, uint32_t *Len, uint8_t epnum);
 
 /* USER CODE BEGIN PRIVATE_FUNCTIONS_DECLARATION */
@@ -182,8 +188,6 @@ static int8_t CDC_DeInit_HS(void)
   */
 static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
 {
-  (void) pbuf;
-  (void) length;
   /* USER CODE BEGIN 10 */
   switch(cmd)
   {
@@ -225,11 +229,14 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   /* 6      | bDataBits  |   1   | Number Data bits (5, 6, 7, 8 or 16).          */
   /*******************************************************************************/
   case CDC_SET_LINE_CODING:
-
+    if (length >= sizeof(line_coding))
+    {
+      memcpy(line_coding, pbuf, sizeof(line_coding));
+    }
     break;
 
   case CDC_GET_LINE_CODING:
-
+    memcpy(pbuf, line_coding, sizeof(line_coding));
     break;
 
   case CDC_SET_CONTROL_LINE_STATE:
@@ -263,7 +270,7 @@ static int8_t CDC_Control_HS(uint8_t cmd, uint8_t* pbuf, uint16_t length)
   * @param  Len: Number of data received (in bytes)
   * @retval Result of the operation: USBD_OK if all operations are OK else USBD_FAILL
   */
-static int8_t CDC_Receive_HS(uint8_t* Buf, uint32_t *Len)
+static int8_t CDC_Receive_HS(uint8_t* Buf, const uint32_t *Len)
 {
   (void) Len;
   /* USER CODE BEGIN 11 */
@@ -284,7 +291,7 @@ uint8_t CDC_Transmit_HS(uint8_t* Buf, uint16_t Len)
 {
   uint8_t result = USBD_OK;
   /* USER CODE BEGIN 12 */
-  USBD_CDC_HandleTypeDef *hcdc = (USBD_CDC_HandleTypeDef*)hUsbDeviceHS.pClassData;
+  const USBD_CDC_HandleTypeDef *hcdc = hUsbDeviceHS.pClassData;
   if (hcdc->TxState != 0){
     return USBD_BUSY;
   }

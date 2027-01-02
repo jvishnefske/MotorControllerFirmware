@@ -98,8 +98,8 @@ template <typename Real> constexpr Real cos(Real x) {
 }
 } // namespace math
 
-namespace {
-struct p_HW global_hw;
+// Named, not anonymous: the host tests include this file to test these.
+namespace motor {
 constexpr void set_led_bit(uint8_t led_bit) {
 #if 0
         for(int i=0;i<1;++i) {
@@ -115,13 +115,13 @@ constexpr void set_led_bit(uint8_t led_bit) {
 
 // class is templated to all possible Callable types
 class Executor {
-  template <class Callable> constexpr void add(Callable c) {
+  template <class Callable> constexpr void add(Callable c) const {
     // add callable to a variant queue
   }
 };
 
 class SerialLogger {
-  constexpr void operator()() {
+  constexpr void operator()() const {
     // std::string msg = "hello\n";
     //  send to usb serial
   }
@@ -161,7 +161,7 @@ private:
   static constexpr uint32_t m_period =
       42000 / 40; // divide by desired frequency in khz
 public:
-  ThreePhasePwm(TIM_HandleTypeDef timer) : m_timer(timer) {
+  explicit ThreePhasePwm(const TIM_HandleTypeDef &timer) : m_timer(timer) {
     m_thetaPid.Kp = 0.5;
     m_thetaPid.Ki = 0.0;
     m_thetaPid.Kd = 0.0;
@@ -279,7 +279,7 @@ public:
     return std::min(upperLimit, std::max(input, lowerLimit));
   }
   template <typename Numeric, uint32_t upper>
-  constexpr uint32_t scaleToRange(Numeric a) {
+  constexpr uint32_t scaleToRange(Numeric a) const {
     // take a number in the range -1, 1, and scale between 0, and upper.
     auto unbounded = static_cast<uint32_t>((a / 2 + .5) * upper);
     return envelope<uint32_t>(unbounded, 0, m_period);
@@ -343,7 +343,7 @@ private:
   bool m_ready = false;
 
 public:
-  ADCDriver(ADC_HandleTypeDef hAdc) : m_hadc{hAdc} {
+  explicit ADCDriver(const ADC_HandleTypeDef &hAdc) : m_hadc{hAdc} {
     HAL_ADC_Start_DMA(&m_hadc, m_adc_buffer.data(), m_adc_buffer.size());
     // conversion on all channels, no trigger
     HAL_ADC_Start_IT(&m_hadc);
@@ -351,14 +351,14 @@ public:
     m_ready = true;
   }
 
-  bool isReady() { return m_ready; }
+  bool isReady() const { return m_ready; }
 
   uint32_t get_adc_value(uint8_t channel) {
     m_ready = false;
     return m_adc_buffer[channel];
   }
 
-  void set_callback(std::function<void(uint32_t)> callback) {
+  void set_callback(const std::function<void(uint32_t)> &callback) {
     m_callback = callback;
   }
 };
@@ -388,7 +388,7 @@ public:
     // cs
     HAL_GPIO_WritePin(GPIOF, GPIO_PIN_14, GPIO_PIN_SET);
   }
-  NokiaLcd(SPI_HandleTypeDef spi) : m_hspi(spi) {
+  explicit NokiaLcd(const SPI_HandleTypeDef &spi) : m_hspi(spi) {
     // init spi
     HAL_SPI_Init(&m_hspi);
   }
@@ -413,7 +413,7 @@ public:
   //        //        m_hadc.DMA_Handle->Init.
   //    }
 
-  static void conversion_complete(ADC_HandleTypeDef *hadc) {
+  static void conversion_complete(const ADC_HandleTypeDef *hadc) {
     // get adc driver from static member
     // auto adc_driver = static_cast<AdcDriver*>(hadc->UserData);
     // call callback
@@ -423,7 +423,7 @@ public:
   }
 };
 
-} // namespace
+} // namespace motor
 
 /**
  * this is the entry point for the c++ program
@@ -436,8 +436,12 @@ void push_message(enum Event e) {
   // todo
   (void) e;
 }
-[[noreturn]] void cppmain(struct p_HW hw) {
-  global_hw = hw;
+[[noreturn]] void cppmain(const struct p_HW *hardware) {
+  using motor::LedPatern;
+  using motor::NokiaLcd;
+  using motor::ThreePhasePwm;
+  using motor::set_led_bit;
+  const struct p_HW &hw = *hardware;
   set_led_bit(0x7);
   // TODO: Add your code here
   LedPatern ledPattern{};
@@ -482,7 +486,7 @@ void push_message(enum Event e) {
         pwm3.updateCurrentAngle(c_signal, a_signal, d);
         pwm4.updateCurrentAngle(a_signal, b_signal, d);
         // pwm4.setabc(0,0,0);
-        HAL_IWDG_Refresh(global_hw.iwdg);
+        HAL_IWDG_Refresh(hw.iwdg);
         // update led before and after delay to find how much processing time we
         // are spending.
         // ledPattern();

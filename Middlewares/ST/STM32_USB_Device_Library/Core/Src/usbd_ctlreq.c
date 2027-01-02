@@ -76,9 +76,9 @@ static void USBD_SetAddress(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req)
 static USBD_StatusTypeDef USBD_SetConfig(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req);
 static void USBD_GetConfig(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req);
 static void USBD_GetStatus(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req);
-static void USBD_SetFeature(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req);
+static void USBD_SetFeature(USBD_HandleTypeDef *pdev, const USBD_SetupReqTypedef *req);
 static void USBD_ClrFeature(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req);
-static uint8_t USBD_GetLen(uint8_t *buf);
+static uint8_t USBD_GetLen(const uint8_t *buf);
 
 /**
   * @}
@@ -244,12 +244,9 @@ USBD_StatusTypeDef USBD_StdEPReq(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef 
               break;
 
             case USBD_STATE_CONFIGURED:
-              if (req->wValue == USB_FEATURE_EP_HALT)
+              if (req->wValue == USB_FEATURE_EP_HALT && (ep_addr != 0x00U) && (ep_addr != 0x80U) && (req->wLength == 0x00U))
               {
-                if ((ep_addr != 0x00U) && (ep_addr != 0x80U) && (req->wLength == 0x00U))
-                {
-                  (void)USBD_LL_StallEP(pdev, ep_addr);
-                }
+                (void)USBD_LL_StallEP(pdev, ep_addr);
               }
               (void)USBD_CtlSendStatus(pdev);
 
@@ -791,7 +788,7 @@ static void USBD_GetStatus(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req)
   * @param  req: usb request
   * @retval status
   */
-static void USBD_SetFeature(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef *req)
+static void USBD_SetFeature(USBD_HandleTypeDef *pdev, const USBD_SetupReqTypedef *req)
 {
   if (req->wValue == USB_FEATURE_REMOTE_WAKEUP)
   {
@@ -840,10 +837,10 @@ void USBD_ParseSetupRequest(USBD_SetupReqTypedef *req, uint8_t *pdata)
 {
   uint8_t *pbuff = pdata;
 
-  req->bmRequest = *(uint8_t *)(pbuff);
+  req->bmRequest = *pbuff;
 
   pbuff++;
-  req->bRequest = *(uint8_t *)(pbuff);
+  req->bRequest = *pbuff;
 
   pbuff++;
   req->wValue = SWAPBYTE(pbuff);
@@ -918,10 +915,10 @@ void USBD_GetString(uint8_t *desc, uint8_t *unicode, uint16_t *len)
    * @param  buf : pointer to the ascii string buffer
   * @retval string length
   */
-static uint8_t USBD_GetLen(uint8_t *buf)
+static uint8_t USBD_GetLen(const uint8_t *buf)
 {
   uint8_t  len = 0U;
-  uint8_t *pbuff = buf;
+  const uint8_t *pbuff = buf;
 
   while (*pbuff != (uint8_t)'\0')
   {

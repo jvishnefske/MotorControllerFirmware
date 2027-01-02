@@ -325,9 +325,9 @@ __STATIC_INLINE uint16_t SWAPBYTE(uint8_t *addr)
   uint16_t _SwapVal, _Byte1, _Byte2;
   uint8_t *_pbuff = addr;
 
-  _Byte1 = *(uint8_t *)_pbuff;
+  _Byte1 = *_pbuff;
   _pbuff++;
-  _Byte2 = *(uint8_t *)_pbuff;
+  _Byte2 = *_pbuff;
 
   _SwapVal = (_Byte2 << 8) | _Byte1;
 

@@ -1,5 +1,5 @@
 // signalProcessing/src/cppmain.cpp, included whole so that the classes in
-// its anonymous namespace can be tested, against the fake HAL in fakes/
+// its namespace motor can be tested, against the fake HAL in fakes/
 // (built for the host with the in-tree CMSIS-DSP in its plain-C mode).
 // The last test runs cppmain() itself, which never returns: the fake
 // watchdog ends the program after one pass over the test signal.
@@ -8,12 +8,18 @@
 #include <cstdlib>
 
 #include "check.h"
-// The classes under test live in cppmain.cpp's anonymous namespace, so the
-// file itself is compiled into this test.
+// The classes under test live in cppmain.cpp, so the file itself is
+// compiled into this test.
 #include "cppmain.cpp"
 #include "ChainableObserver.h"
 
 namespace {
+
+using motor::ADCDriver;
+using motor::AdcDriver;
+using motor::LedPatern;
+using motor::NokiaLcd;
+using motor::ThreePhasePwm;
 
 Checker &expect() {
     static Checker checker;
@@ -212,7 +218,7 @@ Timers &timers() {
     // One refresh per sample step: 300 samples, 3 steps each, plus a few.
     fake_hal_state()->refresh_limit = 300 * 3 + 5;
     fake_hal_state()->at_refresh_limit = &after_one_pass;
-    cppmain(hw);
+    cppmain(&hw);
 }
 
 } // namespace
