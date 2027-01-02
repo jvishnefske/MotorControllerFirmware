@@ -284,14 +284,8 @@ uint8_t * USBD_HS_LangIDStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
   */
 uint8_t * USBD_HS_ProductStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
 {
-  if(speed == 0)
-  {
-    USBD_GetString((uint8_t *)USBD_PRODUCT_STRING_HS, USBD_StrDesc, length);
-  }
-  else
-  {
-    USBD_GetString((uint8_t *)USBD_PRODUCT_STRING_HS, USBD_StrDesc, length);
-  }
+  (void) speed; /* the same string at every speed */
+  USBD_GetString((uint8_t *)USBD_PRODUCT_STRING_HS, USBD_StrDesc, length);
   return USBD_StrDesc;
 }
 
@@ -337,14 +331,8 @@ uint8_t * USBD_HS_SerialStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
   */
 uint8_t * USBD_HS_ConfigStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
 {
-  if(speed == USBD_SPEED_HIGH)
-  {
-    USBD_GetString((uint8_t *)USBD_CONFIGURATION_STRING_HS, USBD_StrDesc, length);
-  }
-  else
-  {
-    USBD_GetString((uint8_t *)USBD_CONFIGURATION_STRING_HS, USBD_StrDesc, length);
-  }
+  (void) speed; /* the same string at every speed */
+  USBD_GetString((uint8_t *)USBD_CONFIGURATION_STRING_HS, USBD_StrDesc, length);
   return USBD_StrDesc;
 }
 
@@ -356,14 +344,8 @@ uint8_t * USBD_HS_ConfigStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
   */
 uint8_t * USBD_HS_InterfaceStrDescriptor(USBD_SpeedTypeDef speed, uint16_t *length)
 {
-  if(speed == 0)
-  {
-    USBD_GetString((uint8_t *)USBD_INTERFACE_STRING_HS, USBD_StrDesc, length);
-  }
-  else
-  {
-    USBD_GetString((uint8_t *)USBD_INTERFACE_STRING_HS, USBD_StrDesc, length);
-  }
+  (void) speed; /* the same string at every speed */
+  USBD_GetString((uint8_t *)USBD_INTERFACE_STRING_HS, USBD_StrDesc, length);
   return USBD_StrDesc;
 }
 
@@ -413,11 +395,9 @@ static void Get_SerialNum(void)
   */
 static void IntToUnicode(uint32_t value, uint8_t * pbuf, uint8_t len)
 {
-  uint8_t idx = 0;
-
-  for (idx = 0; idx < len; idx++)
+  for (uint8_t idx = 0; idx < len; idx++)
   {
-    if (((value >> 28)) < 0xA)
+    if ((value >> 28) < 0xA)
     {
       pbuf[2 * idx] = (value >> 28) + '0';
     }

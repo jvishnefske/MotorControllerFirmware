@@ -285,7 +285,7 @@ USBD_StatusTypeDef USBD_ClrClassConfig(USBD_HandleTypeDef *pdev, uint8_t cfgidx)
   * @param  pdev: device instance
   * @retval status
   */
-USBD_StatusTypeDef USBD_LL_SetupStage(USBD_HandleTypeDef *pdev, uint8_t *psetup)
+USBD_StatusTypeDef USBD_LL_SetupStage(USBD_HandleTypeDef *pdev, const uint8_t *psetup)
 {
   USBD_StatusTypeDef ret;
 
@@ -345,12 +345,9 @@ USBD_StatusTypeDef USBD_LL_DataOutStage(USBD_HandleTypeDef *pdev,
       }
       else
       {
-        if (pdev->dev_state == USBD_STATE_CONFIGURED)
+        if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->EP0_RxReady != NULL)
         {
-          if (pdev->pClass->EP0_RxReady != NULL)
-          {
-            pdev->pClass->EP0_RxReady(pdev);
-          }
+          pdev->pClass->EP0_RxReady(pdev);
         }
 
         (void)USBD_CtlSendStatus(pdev);
@@ -372,16 +369,13 @@ USBD_StatusTypeDef USBD_LL_DataOutStage(USBD_HandleTypeDef *pdev,
   }
   else
   {
-    if (pdev->dev_state == USBD_STATE_CONFIGURED)
+    if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->DataOut != NULL)
     {
-      if (pdev->pClass->DataOut != NULL)
-      {
-        ret = (USBD_StatusTypeDef)pdev->pClass->DataOut(pdev, epnum);
+      ret = (USBD_StatusTypeDef)pdev->pClass->DataOut(pdev, epnum);
 
-        if (ret != USBD_OK)
-        {
-          return ret;
-        }
+      if (ret != USBD_OK)
+      {
+        return ret;
       }
     }
   }
@@ -432,12 +426,9 @@ USBD_StatusTypeDef USBD_LL_DataInStage(USBD_HandleTypeDef *pdev,
         }
         else
         {
-          if (pdev->dev_state == USBD_STATE_CONFIGURED)
+          if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->EP0_TxSent != NULL)
           {
-            if (pdev->pClass->EP0_TxSent != NULL)
-            {
-              pdev->pClass->EP0_TxSent(pdev);
-            }
+            pdev->pClass->EP0_TxSent(pdev);
           }
           (void)USBD_LL_StallEP(pdev, 0x80U);
           (void)USBD_CtlReceiveStatus(pdev);
@@ -463,16 +454,13 @@ USBD_StatusTypeDef USBD_LL_DataInStage(USBD_HandleTypeDef *pdev,
   }
   else
   {
-    if (pdev->dev_state == USBD_STATE_CONFIGURED)
+    if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->DataIn != NULL)
     {
-      if (pdev->pClass->DataIn != NULL)
-      {
-        ret = (USBD_StatusTypeDef)pdev->pClass->DataIn(pdev, epnum);
+      ret = (USBD_StatusTypeDef)pdev->pClass->DataIn(pdev, epnum);
 
-        if (ret != USBD_OK)
-        {
-          return ret;
-        }
+      if (ret != USBD_OK)
+      {
+        return ret;
       }
     }
   }
@@ -500,12 +488,9 @@ USBD_StatusTypeDef USBD_LL_Reset(USBD_HandleTypeDef *pdev)
     return USBD_FAIL;
   }
 
-  if (pdev->pClassData != NULL)
+  if (pdev->pClassData != NULL && pdev->pClass->DeInit != NULL)
   {
-    if (pdev->pClass->DeInit != NULL)
-    {
-      (void)pdev->pClass->DeInit(pdev, (uint8_t)pdev->dev_config);
-    }
+    (void)pdev->pClass->DeInit(pdev, (uint8_t)pdev->dev_config);
   }
 
   /* Open EP0 OUT */
@@ -583,12 +568,9 @@ USBD_StatusTypeDef USBD_LL_SOF(USBD_HandleTypeDef *pdev)
     return USBD_FAIL;
   }
 
-  if (pdev->dev_state == USBD_STATE_CONFIGURED)
+  if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->SOF != NULL)
   {
-    if (pdev->pClass->SOF != NULL)
-    {
-      (void)pdev->pClass->SOF(pdev);
-    }
+    (void)pdev->pClass->SOF(pdev);
   }
 
   return USBD_OK;
@@ -608,12 +590,9 @@ USBD_StatusTypeDef USBD_LL_IsoINIncomplete(USBD_HandleTypeDef *pdev,
     return USBD_FAIL;
   }
 
-  if (pdev->dev_state == USBD_STATE_CONFIGURED)
+  if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->IsoINIncomplete != NULL)
   {
-    if (pdev->pClass->IsoINIncomplete != NULL)
-    {
-      (void)pdev->pClass->IsoINIncomplete(pdev, epnum);
-    }
+    (void)pdev->pClass->IsoINIncomplete(pdev, epnum);
   }
 
   return USBD_OK;
@@ -633,12 +612,9 @@ USBD_StatusTypeDef USBD_LL_IsoOUTIncomplete(USBD_HandleTypeDef *pdev,
     return USBD_FAIL;
   }
 
-  if (pdev->dev_state == USBD_STATE_CONFIGURED)
+  if (pdev->dev_state == USBD_STATE_CONFIGURED && pdev->pClass->IsoOUTIncomplete != NULL)
   {
-    if (pdev->pClass->IsoOUTIncomplete != NULL)
-    {
-      (void)pdev->pClass->IsoOUTIncomplete(pdev, epnum);
-    }
+    (void)pdev->pClass->IsoOUTIncomplete(pdev, epnum);
   }
 
   return USBD_OK;

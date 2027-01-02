@@ -14,7 +14,7 @@ void my_systick_Callback(void);
 #ifdef __cplusplus
 [[noreturn]]
 #endif
-void cppmain(struct p_HW hardware);
+void cppmain(const struct p_HW *hardware);
 
     enum Event{
         kTick,
