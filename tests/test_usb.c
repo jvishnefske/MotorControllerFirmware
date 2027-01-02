@@ -358,6 +358,128 @@ static void test_serial_number(void) {
     munmap(mapped, 0x1000U);
 }
 
+/* ---- descriptors that say which one was asked for ---- */
+
+/* Each descriptor is its own length, then its type; the first byte says which it is. */
+static uint8_t desc_buf[8][4];
+
+static uint8_t *desc_of(int which, uint16_t length, uint16_t *out_length) {
+    desc_buf[which][0] = (uint8_t)which;
+    *out_length = length;
+    return desc_buf[which];
+}
+static uint8_t *device_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(0, 4U, length);
+}
+static uint8_t *langid_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(1, 4U, length);
+}
+static uint8_t *maker_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(2, 4U, length);
+}
+static uint8_t *product_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(3, 4U, length);
+}
+static uint8_t *serial_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(4, 4U, length);
+}
+static uint8_t *config_str_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(5, 4U, length);
+}
+static uint8_t *empty_interface_desc(USBD_SpeedTypeDef speed, uint16_t *length) {
+    (void)speed;
+    return desc_of(6, 0U, length); /* a descriptor of no bytes */
+}
+static uint8_t *hs_config_desc(uint16_t *length) { return desc_of(1, 4U, length); }
+static uint8_t *fs_config_desc(uint16_t *length) { return desc_of(2, 4U, length); }
+static uint8_t *other_speed_desc(uint16_t *length) { return desc_of(3, 4U, length); }
+static uint8_t *qualifier_desc(uint16_t *length) { return desc_of(4, 4U, length); }
+
+static USBD_DescriptorsTypeDef all_descs = {
+    .GetDeviceDescriptor = device_desc,
+    .GetLangIDStrDescriptor = langid_desc,
+    .GetManufacturerStrDescriptor = maker_desc,
+    .GetProductStrDescriptor = product_desc,
+    .GetSerialStrDescriptor = serial_desc,
+    .GetConfigurationStrDescriptor = config_str_desc,
+    .GetInterfaceStrDescriptor = empty_interface_desc,
+};
+static USBD_DescriptorsTypeDef device_desc_only = {.GetDeviceDescriptor = device_desc};
+static USBD_ClassTypeDef desc_class = {
+    .GetHSConfigDescriptor = hs_config_desc,
+    .GetFSConfigDescriptor = fs_config_desc,
+    .GetOtherSpeedConfigDescriptor = other_speed_desc,
+    .GetDeviceQualifierDescriptor = qualifier_desc,
+};
+
+/* GET_DESCRIPTOR sends the descriptor asked for, cut to the request's length, or stalls ep0. */
+static void test_get_descriptor(void) {
+    enum { STALL = -1, STATUS = -2 };
+    static const struct {
+        uint16_t value;
+        uint16_t length;
+        USBD_SpeedTypeDef speed;
+        USBD_DescriptorsTypeDef *descs;
+        int sent;          /* index of the descriptor sent, or STALL or STATUS */
+        uint32_t size;     /* bytes sent */
+        uint8_t type_byte; /* what the library wrote over its type byte, when it does */
+    } cases[] = {
+        {0x0100U, 64U, USBD_SPEED_HIGH, &all_descs, 0, 4U, 0U},
+        {0x0100U, 2U, USBD_SPEED_HIGH, &all_descs, 0, 2U, 0U},
+        {0x0100U, 0U, USBD_SPEED_HIGH, &all_descs, STATUS, 0U, 0U},
+        {0x0200U, 64U, USBD_SPEED_HIGH, &all_descs, 1, 4U, USB_DESC_TYPE_CONFIGURATION},
+        {0x0200U, 64U, USBD_SPEED_FULL, &all_descs, 2, 4U, USB_DESC_TYPE_CONFIGURATION},
+        {0x0300U, 64U, USBD_SPEED_HIGH, &all_descs, 1, 4U, 0U},
+        {0x0301U, 64U, USBD_SPEED_HIGH, &all_descs, 2, 4U, 0U},
+        {0x0302U, 64U, USBD_SPEED_HIGH, &all_descs, 3, 4U, 0U},
+        {0x0303U, 64U, USBD_SPEED_HIGH, &all_descs, 4, 4U, 0U},
+        {0x0304U, 64U, USBD_SPEED_HIGH, &all_descs, 5, 4U, 0U},
+        {0x0305U, 64U, USBD_SPEED_HIGH, &all_descs, STALL, 0U, 0U}, /* no bytes to send */
+        {0x0306U, 64U, USBD_SPEED_HIGH, &all_descs, STALL, 0U, 0U}, /* no user strings */
+        {0x0300U, 64U, USBD_SPEED_HIGH, &device_desc_only, STALL, 0U, 0U},
+        {0x0302U, 64U, USBD_SPEED_HIGH, &device_desc_only, STALL, 0U, 0U},
+        {0x0600U, 64U, USBD_SPEED_HIGH, &all_descs, 4, 4U, 0U},
+        {0x0600U, 64U, USBD_SPEED_FULL, &all_descs, STALL, 0U, 0U},
+        {0x0700U, 64U, USBD_SPEED_HIGH, &all_descs, 3, 4U, USB_DESC_TYPE_OTHER_SPEED_CONFIGURATION},
+        {0x0700U, 64U, USBD_SPEED_FULL, &all_descs, STALL, 0U, 0U},
+        {0x0900U, 64U, USBD_SPEED_HIGH, &all_descs, STALL, 0U, 0U},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        USBD_HandleTypeDef dev;
+        device(&dev, USBD_STATE_CONFIGURED, &desc_class);
+        dev.pDesc = cases[i].descs;
+        dev.dev_speed = cases[i].speed;
+        USBD_SetupReqTypedef req = {
+            .bmRequest = USB_REQ_TYPE_STANDARD | USB_REQ_RECIPIENT_DEVICE,
+            .bRequest = USB_REQ_GET_DESCRIPTOR,
+            .wValue = cases[i].value,
+            .wLength = cases[i].length,
+        };
+        memset(&ll, 0, sizeof(ll));
+        memset(desc_buf, 0xFF, sizeof(desc_buf));
+        (void)USBD_StdDevReq(&dev, &req);
+        char what[64];
+        snprintf(what, sizeof what, "GET_DESCRIPTOR 0x%04X, case %zu", (unsigned)cases[i].value, i);
+        if (cases[i].sent == STALL) {
+            check(ll.stalls == 2 && ll.transmits == 0, what);
+        } else if (cases[i].sent == STATUS) {
+            check(ll.stalls == 0 && ll.transmits == 1 && ll.last_transmit_size == 0U && ll.last_buf == NULL, what);
+        } else {
+            const uint8_t *sent = ll.last_buf;
+            check(ll.stalls == 0 && ll.transmits == 1 && ll.last_transmit_size == cases[i].size && sent != NULL &&
+                      sent[0] == (uint8_t)cases[i].sent,
+                  what);
+            check(cases[i].type_byte == 0U || (sent != NULL && sent[1] == cases[i].type_byte), what);
+        }
+    }
+}
+
 /* The CDC interface keeps the line coding the host sets, and gives it back. */
 static void test_line_coding(void) {
     uint8_t coding[7] = {0};
@@ -409,6 +531,7 @@ int main(void) {
     test_endpoint_halt();
     test_remote_wakeup();
     test_string_descriptors();
+    test_get_descriptor();
     test_serial_number();
     test_line_coding();
     test_cdc_transfers();

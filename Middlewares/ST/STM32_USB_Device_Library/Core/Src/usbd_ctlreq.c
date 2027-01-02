@@ -368,6 +368,193 @@ USBD_StatusTypeDef USBD_StdEPReq(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef 
 
 
 /**
+  * @brief  USBD_GetStdStrDescriptor
+  *         Find one of the standard string descriptors (language IDs to interface)
+  * @param  pdev: device instance
+  * @param  index: string index, at most USBD_IDX_INTERFACE_STR
+  * @param  len: set to the descriptor's length
+  * @param  err: set to 1 when the device has no such string
+  * @retval the descriptor, or NULL
+  */
+static uint8_t *USBD_GetStdStrDescriptor(const USBD_HandleTypeDef *pdev, uint8_t index,
+                                         uint16_t *len, uint8_t *err)
+{
+  uint8_t *(*get)(USBD_SpeedTypeDef speed, uint16_t *length);
+  uint8_t *pbuf = NULL;
+
+  switch (index)
+  {
+    case USBD_IDX_LANGID_STR:
+      get = pdev->pDesc->GetLangIDStrDescriptor;
+      break;
+
+    case USBD_IDX_MFC_STR:
+      get = pdev->pDesc->GetManufacturerStrDescriptor;
+      break;
+
+    case USBD_IDX_PRODUCT_STR:
+      get = pdev->pDesc->GetProductStrDescriptor;
+      break;
+
+    case USBD_IDX_SERIAL_STR:
+      get = pdev->pDesc->GetSerialStrDescriptor;
+      break;
+
+    case USBD_IDX_CONFIG_STR:
+      get = pdev->pDesc->GetConfigurationStrDescriptor;
+      break;
+
+    default:
+      get = pdev->pDesc->GetInterfaceStrDescriptor;
+      break;
+  }
+
+  if (get != NULL)
+  {
+    pbuf = get(pdev->dev_speed, len);
+  }
+  else
+  {
+    *err = 1U;
+  }
+
+  return pbuf;
+}
+
+#if ((USBD_CLASS_USER_STRING_DESC == 1U) || (USBD_SUPPORT_USER_STRING_DESC == 1U))
+/**
+  * @brief  USBD_IsUserStrRequest
+  *         Whether a request asks for a string past the standard ones
+  * @param  req: usb request
+  * @retval 1 if it does, else 0
+  */
+static uint8_t USBD_IsUserStrRequest(const USBD_SetupReqTypedef *req)
+{
+  return (((req->wValue >> 8) == USB_DESC_TYPE_STRING) &&
+          ((uint8_t)(req->wValue) > USBD_IDX_INTERFACE_STR)) ? 1U : 0U;
+}
+
+/**
+  * @brief  USBD_GetUserStrDescriptor
+  *         Find a string past the standard ones, from the class and/or the device
+  * @param  pdev: device instance
+  * @param  req: usb request
+  * @param  len: set to the descriptor's length
+  * @param  err: set to 1 when a source for it is missing
+  * @retval the descriptor, or NULL
+  */
+static uint8_t *USBD_GetUserStrDescriptor(USBD_HandleTypeDef *pdev, const USBD_SetupReqTypedef *req,
+                                          uint16_t *len, uint8_t *err)
+{
+  uint8_t *pbuf = NULL;
+
+#if (USBD_SUPPORT_USER_STRING_DESC == 1U)
+  if (pdev->pClass->GetUsrStrDescriptor != NULL)
+  {
+    pbuf = pdev->pClass->GetUsrStrDescriptor(pdev, (uint8_t)(req->wValue), len);
+  }
+  else
+  {
+    *err = 1U;
+  }
+#endif
+
+#if (USBD_CLASS_USER_STRING_DESC == 1U)
+  if (pdev->pDesc->GetUserStrDescriptor != NULL)
+  {
+    pbuf = pdev->pDesc->GetUserStrDescriptor(pdev->dev_speed, (uint8_t)(req->wValue), len);
+  }
+  else
+  {
+    *err = 1U;
+  }
+#endif
+
+  return pbuf;
+}
+#endif
+
+/**
+  * @brief  USBD_FindDescriptor
+  *         Find the descriptor a Get Descriptor request asks for
+  * @param  pdev: device instance
+  * @param  req: usb request
+  * @param  len: set to the descriptor's length
+  * @param  err: set to 1 when there is no such descriptor
+  * @retval the descriptor, or NULL
+  */
+static uint8_t *USBD_FindDescriptor(const USBD_HandleTypeDef *pdev, const USBD_SetupReqTypedef *req,
+                                    uint16_t *len, uint8_t *err)
+{
+  uint8_t *pbuf = NULL;
+
+  switch (req->wValue >> 8)
+  {
+#if ((USBD_LPM_ENABLED == 1U) || (USBD_CLASS_BOS_ENABLED == 1U))
+    case USB_DESC_TYPE_BOS:
+      if (pdev->pDesc->GetBOSDescriptor != NULL)
+      {
+        pbuf = pdev->pDesc->GetBOSDescriptor(pdev->dev_speed, len);
+      }
+      else
+      {
+        *err = 1U;
+      }
+      break;
+#endif
+    case USB_DESC_TYPE_DEVICE:
+      pbuf = pdev->pDesc->GetDeviceDescriptor(pdev->dev_speed, len);
+      break;
+
+    case USB_DESC_TYPE_CONFIGURATION:
+      pbuf = (pdev->dev_speed == USBD_SPEED_HIGH) ? pdev->pClass->GetHSConfigDescriptor(len)
+                                                  : pdev->pClass->GetFSConfigDescriptor(len);
+      pbuf[1] = USB_DESC_TYPE_CONFIGURATION;
+      break;
+
+    case USB_DESC_TYPE_STRING:
+      if ((uint8_t)(req->wValue) <= USBD_IDX_INTERFACE_STR)
+      {
+        pbuf = USBD_GetStdStrDescriptor(pdev, (uint8_t)(req->wValue), len, err);
+      }
+      else
+      {
+        *err = 1U; /* a user string, when supported, is found by USBD_GetUserStrDescriptor */
+      }
+      break;
+
+    case USB_DESC_TYPE_DEVICE_QUALIFIER:
+      if (pdev->dev_speed == USBD_SPEED_HIGH)
+      {
+        pbuf = pdev->pClass->GetDeviceQualifierDescriptor(len);
+      }
+      else
+      {
+        *err = 1U;
+      }
+      break;
+
+    case USB_DESC_TYPE_OTHER_SPEED_CONFIGURATION:
+      if (pdev->dev_speed == USBD_SPEED_HIGH)
+      {
+        pbuf = pdev->pClass->GetOtherSpeedConfigDescriptor(len);
+        pbuf[1] = USB_DESC_TYPE_OTHER_SPEED_CONFIGURATION;
+      }
+      else
+      {
+        *err = 1U;
+      }
+      break;
+
+    default:
+      *err = 1U;
+      break;
+  }
+
+  return pbuf;
+}
+
+/**
   * @brief  USBD_GetDescriptor
   *         Handle Get Descriptor requests
   * @param  pdev: device instance
@@ -377,200 +564,30 @@ USBD_StatusTypeDef USBD_StdEPReq(USBD_HandleTypeDef *pdev, USBD_SetupReqTypedef 
 static void USBD_GetDescriptor(USBD_HandleTypeDef *pdev, const USBD_SetupReqTypedef *req)
 {
   uint16_t len = 0U;
-  uint8_t *pbuf = NULL;
   uint8_t err = 0U;
-
-  switch (req->wValue >> 8)
-  {
-#if ((USBD_LPM_ENABLED == 1U) || (USBD_CLASS_BOS_ENABLED == 1U))
-    case USB_DESC_TYPE_BOS:
-      if (pdev->pDesc->GetBOSDescriptor != NULL)
-      {
-        pbuf = pdev->pDesc->GetBOSDescriptor(pdev->dev_speed, &len);
-      }
-      else
-      {
-        USBD_CtlError(pdev, req);
-        err++;
-      }
-      break;
+#if ((USBD_CLASS_USER_STRING_DESC == 1U) || (USBD_SUPPORT_USER_STRING_DESC == 1U))
+  uint8_t *pbuf = (USBD_IsUserStrRequest(req) != 0U) ? USBD_GetUserStrDescriptor(pdev, req, &len, &err)
+                                                      : USBD_FindDescriptor(pdev, req, &len, &err);
+#else
+  uint8_t *pbuf = USBD_FindDescriptor(pdev, req, &len, &err);
 #endif
-    case USB_DESC_TYPE_DEVICE:
-      pbuf = pdev->pDesc->GetDeviceDescriptor(pdev->dev_speed, &len);
-      break;
-
-    case USB_DESC_TYPE_CONFIGURATION:
-      if (pdev->dev_speed == USBD_SPEED_HIGH)
-      {
-        pbuf = pdev->pClass->GetHSConfigDescriptor(&len);
-        pbuf[1] = USB_DESC_TYPE_CONFIGURATION;
-      }
-      else
-      {
-        pbuf = pdev->pClass->GetFSConfigDescriptor(&len);
-        pbuf[1] = USB_DESC_TYPE_CONFIGURATION;
-      }
-      break;
-
-    case USB_DESC_TYPE_STRING:
-      switch ((uint8_t)(req->wValue))
-      {
-        case USBD_IDX_LANGID_STR:
-          if (pdev->pDesc->GetLangIDStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetLangIDStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        case USBD_IDX_MFC_STR:
-          if (pdev->pDesc->GetManufacturerStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetManufacturerStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        case USBD_IDX_PRODUCT_STR:
-          if (pdev->pDesc->GetProductStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetProductStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        case USBD_IDX_SERIAL_STR:
-          if (pdev->pDesc->GetSerialStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetSerialStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        case USBD_IDX_CONFIG_STR:
-          if (pdev->pDesc->GetConfigurationStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetConfigurationStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        case USBD_IDX_INTERFACE_STR:
-          if (pdev->pDesc->GetInterfaceStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetInterfaceStrDescriptor(pdev->dev_speed, &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-          break;
-
-        default:
-#if (USBD_SUPPORT_USER_STRING_DESC == 1U)
-          if (pdev->pClass->GetUsrStrDescriptor != NULL)
-          {
-            pbuf = pdev->pClass->GetUsrStrDescriptor(pdev, (req->wValue), &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-#endif
-
-#if (USBD_CLASS_USER_STRING_DESC == 1U)
-          if (pdev->pDesc->GetUserStrDescriptor != NULL)
-          {
-            pbuf = pdev->pDesc->GetUserStrDescriptor(pdev->dev_speed, (req->wValue), &len);
-          }
-          else
-          {
-            USBD_CtlError(pdev, req);
-            err++;
-          }
-#endif
-
-#if ((USBD_CLASS_USER_STRING_DESC == 0U) && (USBD_SUPPORT_USER_STRING_DESC == 0U))
-          USBD_CtlError(pdev, req);
-          err++;
-#endif
-          break;
-      }
-      break;
-
-    case USB_DESC_TYPE_DEVICE_QUALIFIER:
-      if (pdev->dev_speed == USBD_SPEED_HIGH)
-      {
-        pbuf = pdev->pClass->GetDeviceQualifierDescriptor(&len);
-      }
-      else
-      {
-        USBD_CtlError(pdev, req);
-        err++;
-      }
-      break;
-
-    case USB_DESC_TYPE_OTHER_SPEED_CONFIGURATION:
-      if (pdev->dev_speed == USBD_SPEED_HIGH)
-      {
-        pbuf = pdev->pClass->GetOtherSpeedConfigDescriptor(&len);
-        pbuf[1] = USB_DESC_TYPE_OTHER_SPEED_CONFIGURATION;
-      }
-      else
-      {
-        USBD_CtlError(pdev, req);
-        err++;
-      }
-      break;
-
-    default:
-      USBD_CtlError(pdev, req);
-      err++;
-      break;
-  }
 
   if (err != 0U)
   {
-    return;
+    USBD_CtlError(pdev, req);
   }
-
-  if (req->wLength != 0U)
+  else if (req->wLength == 0U)
   {
-    if (len != 0U)
-    {
-      len = MIN(len, req->wLength);
-      (void)USBD_CtlSendData(pdev, pbuf, len);
-    }
-    else
-    {
-      USBD_CtlError(pdev, req);
-    }
+    (void)USBD_CtlSendStatus(pdev);
+  }
+  else if (len != 0U)
+  {
+    len = MIN(len, req->wLength);
+    (void)USBD_CtlSendData(pdev, pbuf, len);
   }
   else
   {
-    (void)USBD_CtlSendStatus(pdev);
+    USBD_CtlError(pdev, req);
   }
 }
 
