@@ -155,7 +155,7 @@ jobs:
     # branches would only repeat the pull request's analysis).
     name: sonarcloud
     needs: test
-    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/branch-cfamily-scan'
     runs-on: ubuntu-latest
     permissions:
       contents: read
